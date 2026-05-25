@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disk Dashboard - {ROOT}</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --card-sub: #0d1117;
+    --border: #21262d;
+    --text: #c9d1d9;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --low: #3fb950;
+    --med: #d29922;
+    --high: #db6d28;
+    --forbid: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px;
+    font-family: -apple-system, "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
+    font-size: 13px; line-height: 1.5;
+  }
+  .header {
+    display: flex; gap: 32px; align-items: center;
+    padding: 18px 24px; background: var(--card);
+    border: 1px solid var(--border); border-radius: 10px;
+    margin-bottom: 18px;
+  }
+  .stat { display: flex; flex-direction: column; gap: 4px; }
+  .stat-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .used-bar {
+    flex: 1; max-width: 320px;
+    height: 8px; background: var(--card-sub);
+    border-radius: 4px; overflow: hidden; margin-left: 12px;
+  }
+  .used-bar-fill { height: 100%; transition: width 0.3s; }
+  .ts { margin-left: auto; font-size: 11px; color: var(--text-dim); }
+  .grid {
+    display: grid; gap: 18px; margin-bottom: 18px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .grid-3 { grid-template-columns: 1.4fr 1fr 1fr; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .card h2 {
+    font-size: 13px; font-weight: 600;
+    margin: 0 0 12px 0; color: var(--text);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .card h2 .badge {
+    font-size: 11px; padding: 2px 8px;
+    background: var(--card-sub); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text-dim); font-weight: 500;
+  }
+  .chart { width: 100%; }
+  .chart-400 { height: 400px; }
+  .chart-260 { height: 260px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--text-dim); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; }
+  tbody tr:hover { background: var(--card-sub); }
+  .risk {
+    display: inline-block; padding: 2px 8px;
+    border-radius: 4px; font-size: 11px; font-weight: 600;
+    min-width: 32px; text-align: center;
+  }
+  .risk-low    { background: rgba(63,185,80,0.15);  color: var(--low); }
+  .risk-med    { background: rgba(210,153,34,0.15); color: var(--med); }
+  .risk-high   { background: rgba(219,109,40,0.15); color: var(--high); }
+  .risk-forbid { background: rgba(248,81,73,0.15);  color: var(--forbid); }
+  .path { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 11.5px; color: var(--text-dim); word-break: break-all; }
+  .size { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .date { font-variant-numeric: tabular-nums; color: var(--text-dim); white-space: nowrap; font-size: 11px; }
+  .dup-group {
+    padding: 12px; margin-bottom: 12px;
+    background: var(--card-sub); border-radius: 6px;
+    border-left: 3px solid var(--med);
+  }
+  .dup-head { font-weight: 600; margin-bottom: 6px; font-size: 13px; }
+  .dup-head .count { color: var(--med); margin-left: 6px; font-size: 11px; }
+  .dup-file { padding: 3px 0; }
+  .empty { padding: 24px; text-align: center; color: var(--text-dim); }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--text-dim); margin-top: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 4px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .analysis {
+    background: linear-gradient(135deg, #161b22 0%, #1c2330 100%);
+    border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: 10px; padding: 18px 22px; margin-bottom: 18px;
+  }
+  .analysis-head {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+  }
+  .analysis-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .health-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 14px;
+    font-size: 12px; font-weight: 600;
+  }
+  .health-low    { background: rgba(63,185,80,0.15);  color: var(--low); }
+  .health-med    { background: rgba(210,153,34,0.15); color: var(--med); }
+  .health-high   { background: rgba(219,109,40,0.15); color: var(--high); }
+  .health-forbid { background: rgba(248,81,73,0.15);  color: var(--forbid); }
+
+  .analysis-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+  }
+  .a-section { display: flex; flex-direction: column; gap: 4px; }
+  .a-label {
+    font-size: 11px; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: 0.4px;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .a-value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .a-sub { font-size: 11.5px; color: var(--text-dim); line-height: 1.45; }
+  .a-sub strong { color: var(--text); font-weight: 600; }
+  .a-list { margin: 4px 0 0 0; padding-left: 16px; font-size: 12px; line-height: 1.7; color: var(--text-dim); }
+  .a-list li strong { color: var(--text); font-weight: 600; }
+  .a-list li.empty-li { color: var(--text-dim); font-style: italic; list-style: none; margin-left: -16px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="stat">
+    <span class="stat-label">磁盘</span>
+    <span class="stat-value">{ROOT}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">总容量</span>
+    <span class="stat-value">{TOTAL} GB</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">剩余</span>
+    <span class="stat-value">{FREE} GB</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">使用率</span>
+    <span class="stat-value">{USED_PCT}%</span>
+  </div>
+  <div class="used-bar"><div class="used-bar-fill" id="usedBar"></div></div>
+  <div class="ts">生成于 {TIME}</div>
+</div>
+
+<div class="analysis">
+  <div class="analysis-head">
+    <h2>💡 自动分析</h2>
+    <span class="health-pill" id="healthPill"></span>
+  </div>
+  <div class="analysis-grid" id="analysisGrid"></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>📁 目录占用 Treemap <span class="badge">点击下钻</span></h2>
+    <div id="treemap" class="chart chart-400"></div>
+  </div>
+  <div class="card">
+    <h2>📊 文件类型分布（按总大小）</h2>
+    <div id="pie" class="chart chart-400"></div>
+  </div>
+</div>
+
+<div class="grid grid-3">
+  <div class="card">
+    <h2>📅 时间分布（按年份）</h2>
+    <div id="bar" class="chart chart-260"></div>
+  </div>
+  <div class="card">
+    <h2>⚠️ 风险等级分布</h2>
+    <div id="risk" class="chart chart-260"></div>
+    <div class="legend">
+      <span class="legend-item"><span class="legend-dot" style="background:var(--low)"></span>低 可清</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--med)"></span>中 移走</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--high)"></span>高 确认</span>
+      <span class="legend-item"><span class="legend-dot" style="background:var(--forbid)"></span>禁止</span>
+    </div>
+  </div>
+  <div class="card">
+    <h2>🔁 重复候选 <span class="badge" id="dupCount">0 组</span></h2>
+    <div id="duplicates" style="max-height:220px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>📋 大文件列表 <span class="badge" id="fileCount">0 个</span></h2>
+  <table>
+    <thead>
+      <tr><th style="width:60px">风险</th><th style="width:80px">大小</th><th style="width:100px">修改</th><th style="width:60px">类型</th><th>路径</th></tr>
+    </thead>
+    <tbody id="files"></tbody>
+  </table>
+</div>
+
+<script>
+const DATA = __DATA__;
+
+const RISK_LABEL  = { low: '低', med: '中', high: '高', forbid: '禁止' };
+const RISK_COLOR  = { low: '#3fb950', med: '#d29922', high: '#db6d28', forbid: '#f85149' };
+const RISK_ORDER  = ['low', 'med', 'high', 'forbid'];
+const CHART_BASE = {
+  textStyle: { color: '#c9d1d9', fontFamily: '-apple-system, "Microsoft YaHei", system-ui, sans-serif' },
+  tooltip: { backgroundColor: '#161b22', borderColor: '#30363d', textStyle: { color: '#c9d1d9' } }
+};
+
+// Used bar
+const usedPct = DATA.meta.usedPct;
+const ub = document.getElementById('usedBar');
+ub.style.width = usedPct + '%';
+ub.style.background = usedPct > 90 ? '#f85149' : usedPct > 75 ? '#d29922' : '#3fb950';
+
+// ========== 自动分析 ==========
+(function renderAnalysis() {
+  const d = DATA;
+  const usedGB = +(d.meta.totalGB - d.meta.freeGB).toFixed(1);
+
+  // 健康度
+  const health = usedPct > 90 ? { tone: 'forbid', icon: '🚨', label: '急需清理' }
+               : usedPct > 75 ? { tone: 'high',   icon: '⚠️', label: '建议清理' }
+               : usedPct > 50 ? { tone: 'med',    icon: '○',  label: '正常' }
+               : { tone: 'low', icon: '✓', label: '充裕' };
+  const pill = document.getElementById('healthPill');
+  pill.className = 'health-pill health-' + health.tone;
+  pill.textContent = `${health.icon} 使用 ${usedPct}% — ${health.label}`;
+
+  // 空间集中
+  const topDirs = d.topDirectories.slice(0, 3).filter(t => t.sizeGB > 0);
+  const topDirHtml = topDirs.map(t => {
+    const pct = usedGB > 0 ? ((t.sizeGB / usedGB) * 100).toFixed(0) : 0;
+    return `<div>${t.fullName} <strong>${t.sizeGB} GB (${pct}%)</strong></div>`;
+  }).join('');
+
+  // 立刻可释放：回收站 + low-risk + 重复浪费
+  const recycleFiles = d.largeFiles.filter(f => /recycle\.bin/i.test(f.fullName));
+  const recycleGB = +recycleFiles.reduce((s, f) => s + f.sizeGB, 0).toFixed(2);
+  const lowFiles = d.largeFiles.filter(f => f.risk === 'low');
+  const lowGB = +lowFiles.reduce((s, f) => s + f.sizeGB, 0).toFixed(2);
+  const dupWasteGB = +d.duplicateCandidates.reduce((s, x) => s + x.sizeGB * (x.count - 1), 0).toFixed(2);
+  const dupGroups = d.duplicateCandidates.length;
+  const reclaimTotal = +(recycleGB + lowGB + dupWasteGB).toFixed(2);
+
+  const reclaimItems = [];
+  if (recycleGB > 0) reclaimItems.push(`<li>回收站 <strong>${recycleGB} GB</strong>（清空即可）</li>`);
+  if (lowGB > 0)     reclaimItems.push(`<li>低风险大文件 <strong>${lowGB} GB</strong>（旧备份/安装包/临时）</li>`);
+  if (dupWasteGB > 0) reclaimItems.push(`<li>重复去重 <strong>${dupWasteGB} GB</strong>（${dupGroups} 组）</li>`);
+  if (reclaimItems.length === 0) reclaimItems.push('<li class="empty-li">无明显低风险候选</li>');
+
+  // 高风险
+  const highFiles = d.largeFiles.filter(f => f.risk === 'high');
+  const highGB = +highFiles.reduce((s, f) => s + f.sizeGB, 0).toFixed(2);
+
+  // 久未访问（≥2 年）
+  const cutoffYear = new Date().getFullYear() - 2;
+  const staleFiles = d.largeFiles.filter(f => {
+    const y = parseInt((f.lastWriteTime || '').slice(0, 4), 10);
+    return y && y <= cutoffYear;
+  });
+  const staleGB = +staleFiles.reduce((s, f) => s + f.sizeGB, 0).toFixed(2);
+
+  const grid = document.getElementById('analysisGrid');
+  grid.innerHTML = `
+    <div class="a-section">
+      <div class="a-label">📍 空间集中</div>
+      <div class="a-value">${usedGB} GB 已用</div>
+      <div class="a-sub">${topDirHtml || '—'}</div>
+    </div>
+
+    <div class="a-section">
+      <div class="a-label">🟢 立刻可释放</div>
+      <div class="a-value">~${reclaimTotal} GB</div>
+      <ul class="a-list">${reclaimItems.join('')}</ul>
+    </div>
+
+    <div class="a-section">
+      <div class="a-label">🟠 需你确认</div>
+      <div class="a-value">${highFiles.length} 个 · ${highGB} GB</div>
+      <div class="a-sub">设计源文件 / 模型权重 / 作品集 PDF 等，需逐个判断保留</div>
+    </div>
+
+    <div class="a-section">
+      <div class="a-label">📅 久未访问（≥${new Date().getFullYear() - cutoffYear} 年）</div>
+      <div class="a-value">${staleFiles.length} 个 · ${staleGB} GB</div>
+      <div class="a-sub">最早 ${staleFiles.length ? Math.min(...staleFiles.map(f => parseInt(f.lastWriteTime.slice(0,4),10))) : '—'} 年，归档/外盘优先候选</div>
+    </div>
+  `;
+})();
+// ========== /自动分析 ==========
+
+// Treemap
+echarts.init(document.getElementById('treemap')).setOption({
+  ...CHART_BASE,
+  tooltip: { ...CHART_BASE.tooltip, formatter: p => `${p.data.fullName || p.name}<br/>${p.value} GB` },
+  series: [{
+    type: 'treemap',
+    data: DATA.topDirectories.map(d => ({ name: d.name, value: d.sizeGB, fullName: d.fullName })),
+    breadcrumb: { show: false },
+    label: { show: true, formatter: '{b}\n{c} GB', color: '#fff', fontSize: 13 },
+    itemStyle: { borderColor: '#0d1117', borderWidth: 2, gapWidth: 2 },
+    levels: [{ colorSaturation: [0.4, 0.7] }]
+  }]
+});
+
+// File type pie
+echarts.init(document.getElementById('pie')).setOption({
+  ...CHART_BASE,
+  tooltip: { ...CHART_BASE.tooltip, trigger: 'item', formatter: '{b}: {c} GB ({d}%)' },
+  legend: { orient: 'vertical', right: 8, top: 'middle', textStyle: { color: '#8b949e' }, itemWidth: 10, itemHeight: 10 },
+  series: [{
+    type: 'pie', radius: ['40%', '70%'], center: ['38%', '50%'],
+    data: DATA.fileTypes.slice(0, 12).map(t => ({ name: `${t.ext} (${t.count})`, value: t.sizeGB })),
+    label: { color: '#c9d1d9' },
+    itemStyle: { borderColor: '#161b22', borderWidth: 2 }
+  }]
+});
+
+// Year bar
+echarts.init(document.getElementById('bar')).setOption({
+  ...CHART_BASE,
+  tooltip: { ...CHART_BASE.tooltip, trigger: 'axis' },
+  grid: { left: 50, right: 16, top: 16, bottom: 28 },
+  xAxis: { type: 'category', data: DATA.yearDistribution.map(y => y.year), axisLabel: { color: '#8b949e' }, axisLine: { lineStyle: { color: '#30363d' } } },
+  yAxis: { type: 'value', name: 'GB', nameTextStyle: { color: '#8b949e' }, axisLabel: { color: '#8b949e' }, splitLine: { lineStyle: { color: '#21262d' } } },
+  series: [{ type: 'bar', data: DATA.yearDistribution.map(y => y.sizeGB), itemStyle: { color: '#58a6ff' }, barMaxWidth: 32 }]
+});
+
+// Risk pie
+const riskSorted = [...DATA.riskDistribution].sort((a,b) => RISK_ORDER.indexOf(a.level) - RISK_ORDER.indexOf(b.level));
+echarts.init(document.getElementById('risk')).setOption({
+  ...CHART_BASE,
+  tooltip: { ...CHART_BASE.tooltip, trigger: 'item', formatter: '{b}: {c} GB ({d}%)' },
+  series: [{
+    type: 'pie', radius: ['45%', '72%'],
+    data: riskSorted.map(r => ({ name: RISK_LABEL[r.level] || r.level, value: r.sizeGB, itemStyle: { color: RISK_COLOR[r.level] || '#8b949e' } })),
+    label: { color: '#c9d1d9', formatter: '{b} {d}%' },
+    itemStyle: { borderColor: '#161b22', borderWidth: 2 }
+  }]
+});
+
+// Files table
+const filesEl = document.getElementById('files');
+document.getElementById('fileCount').textContent = DATA.largeFiles.length + ' 个';
+if (DATA.largeFiles.length === 0) {
+  filesEl.innerHTML = '<tr><td colspan="5" class="empty">未找到符合大小阈值的文件</td></tr>';
+} else {
+  filesEl.innerHTML = DATA.largeFiles.map(f => `
+    <tr>
+      <td><span class="risk risk-${f.risk}">${RISK_LABEL[f.risk] || f.risk}</span></td>
+      <td class="size">${f.sizeGB} GB</td>
+      <td class="date">${(f.lastWriteTime || '').slice(0, 10)}</td>
+      <td class="date">${(f.extension || '-').toLowerCase()}</td>
+      <td class="path">${f.fullName}</td>
+    </tr>`).join('');
+}
+
+// Duplicates
+const dupEl = document.getElementById('duplicates');
+document.getElementById('dupCount').textContent = DATA.duplicateCandidates.length + ' 组';
+if (DATA.duplicateCandidates.length === 0) {
+  dupEl.innerHTML = '<div class="empty">未发现重复候选</div>';
+} else {
+  dupEl.innerHTML = DATA.duplicateCandidates.map(d => `
+    <div class="dup-group">
+      <div class="dup-head">${d.sizeGB} GB <span class="count">× ${d.count} 份</span></div>
+      ${d.files.map(f => `<div class="dup-file path">• ${f.fullName} <span class="date">${(f.lastWriteTime || '').slice(0,10)}</span></div>`).join('')}
+    </div>`).join('');
+}
+
+window.addEventListener('resize', () => {
+  document.querySelectorAll('.chart').forEach(el => {
+    const inst = echarts.getInstanceByDom(el);
+    if (inst) inst.resize();
+  });
+});
+</script>
+
+</body>
+</html>

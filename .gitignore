@@ -1,0 +1,13 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Scan outputs (regenerated each run, normally in $env:TEMP\disk_dashboard\)
+disk_dashboard/
+/scan_*.json
+/dashboard_*.html
